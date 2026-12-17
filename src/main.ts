@@ -95,7 +95,7 @@ function homePage() {
         'button',
         { class: 'pill', onClick: () => enterModal() },
         '🔑 ¿Ya tienes un arbolito? ',
-        h('strong', {}, 'Entra con tu código'),
+        h('strong', {}, 'Entra con tu PIN'),
       ),
     ),
   );
@@ -137,7 +137,7 @@ function createTreeModal() {
     'form',
     { class: 'form', novalidate: true },
     h('h2', {}, 'Crea tu arbolito 🌲'),
-    h('p', { class: 'muted' }, 'Pon tu nombre como te conoce la tribu y elige un PIN de 4 números. Con ese PIN abrirás tus notas.'),
+    h('p', { class: 'muted' }, 'Pon tu nombre como te conoce la tribu y elige un PIN de 4 números. Con tu nombre y tu PIN abrirás tus notas.'),
     h(
       'label',
       { class: 'field' },
@@ -200,27 +200,28 @@ function shareModal(code: string, name: string, justCreated = false) {
     h(
       'div',
       { class: 'keycard' },
-      h('span', {}, 'Tu código'),
-      h('strong', {}, code),
-      h('small', {}, 'Guarda tu código y tu PIN: con ellos entras a tu arbolito desde otro celular.'),
+      h('small', {}, '🔑 Para entrar desde otro celular solo necesitas tu nombre ', h('strong', {}, name), ' y tu PIN. ¡No olvides tu PIN!'),
     ),
     justCreated ? h('button', { class: 'btn primary wide', type: 'button', onClick: () => navigate(`/a/${code}`) }, 'Ir a mi arbolito') : null,
   );
   modal(content, { onClose: justCreated && !currentCode() ? () => navigate(`/a/${code}`) : undefined });
 }
 
-function enterModal(prefillCode = '') {
+/** Owner login. On a tree page only the PIN is needed; from home, name + PIN. */
+function enterModal(tree?: { code: string; name: string }) {
   const form = h(
     'form',
     { class: 'form', novalidate: true },
-    h('h2', {}, 'Entra a tu arbolito 🔑'),
-    h('p', { class: 'muted' }, 'Escribe el código de tu arbolito y tu PIN de 4 números.'),
-    h(
-      'label',
-      { class: 'field' },
-      h('span', {}, 'Código del arbolito'),
-      h('input', { name: 'code', maxlength: 10, required: true, value: prefillCode, class: 'code', autocomplete: 'off', placeholder: 'Ej: K7P2QA' }),
-    ),
+    h('h2', {}, tree ? `¿Eres ${tree.name}? 🔑` : 'Entra a tu arbolito 🔑'),
+    h('p', { class: 'muted' }, tree ? 'Escribe tu PIN de 4 números.' : 'Escribe tu nombre (como creaste tu arbolito) y tu PIN.'),
+    tree
+      ? null
+      : h(
+          'label',
+          { class: 'field' },
+          h('span', {}, 'Tu nombre'),
+          h('input', { name: 'name', maxlength: 40, required: true, autocomplete: 'nickname', placeholder: 'Ej: Luisa la Exploradora' }),
+        ),
     pinInput('pin', 'Tu PIN'),
     h('p', { class: 'form-error', role: 'alert' }),
     h('button', { class: 'btn primary wide', type: 'submit' }, 'Entrar'),
@@ -228,13 +229,13 @@ function enterModal(prefillCode = '') {
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const data = new FormData(form);
-    const code = String(data.get('code') ?? '').trim().toUpperCase();
+    const name = String(data.get('name') ?? '').trim();
     const pin = String(data.get('pin') ?? '');
-    if (!code) return formError(form, 'Escribe el código de tu arbolito.');
+    if (!tree && !name) return formError(form, 'Escribe tu nombre.');
     if (!/^\d{4}$/.test(pin)) return formError(form, 'El PIN tiene 4 números.');
     setBusy(form, true, 'Entrando…');
     try {
-      const res = await api.ownerLogin(code, pin);
+      const res = tree ? await api.ownerLogin(tree.code, pin) : await api.loginByName(name, pin);
       if (res.ok) {
         storage.saveOwned(res.code, res.token, res.name);
         closeModal();
@@ -243,7 +244,8 @@ function enterModal(prefillCode = '') {
         else navigate(`/a/${res.code}`);
         return;
       }
-      if (res.error === 'arbol_no_existe') formError(form, 'No encontramos ese código. Revísalo.');
+      if (res.error === 'nombre_no_existe') formError(form, 'No encontramos un arbolito con ese nombre. Escríbelo igual que cuando lo creaste.');
+      else if (res.error === 'arbol_no_existe') formError(form, 'No encontramos ese arbolito.');
       else if (res.error === 'bloqueado') formError(form, 'Demasiados intentos. Espera 15 minutos e intenta otra vez.');
       else formError(form, `PIN incorrecto. Te quedan ${res.remaining} intentos.`);
     } catch (err) {
@@ -268,7 +270,7 @@ function helpModal() {
         h('li', {}, 'Tus compañeros de sendero ', h('strong', {}, 'cuelgan notas'), ' en adornos: mochilas, botas, brújulas…'),
         h('li', {}, 'El ', h('strong', {}, '25 de diciembre a las 00:00'), ' (hora de Colombia) abres tus notas.'),
       ),
-      h('p', { class: 'muted' }, '¿Cambiaste de celular? Entra con el código de tu arbolito y tu PIN.'),
+      h('p', { class: 'muted' }, '¿Cambiaste de celular? Entra con tu nombre y tu PIN.'),
       h('button', { class: 'btn primary wide', type: 'button', onClick: () => closeModal() }, '¡Entendido!'),
     ),
   );
@@ -342,7 +344,7 @@ function visitorView(tree: TreeInfo, unlockAt: Date, offset: number, unlocked: b
       }) }, 'Dejar una nota'),
       h('div', { class: 'pill-row' },
         h('button', { class: 'pill', onClick: () => navigate('/') }, '🌲 Crear el mío'),
-        h('button', { class: 'pill', onClick: () => enterModal(tree.code) }, '🔑 ¿Es tu arbolito?'),
+        h('button', { class: 'pill', onClick: () => enterModal(tree) }, '🔑 ¿Es tu arbolito?'),
       ),
     ),
   );
@@ -366,9 +368,6 @@ async function ownerView(tree: TreeInfo, token: string, unlockAt: Date, offset: 
         { class: 'dock' },
         h('div', { class: 'cd-wrap' }, h('p', { class: 'cd-caption' }, 'Tus notas se abren en'), cd.el),
         h('button', { class: 'btn primary', onClick: () => shareModal(tree.code, tree.name) }, 'Compartir mi arbolito'),
-        h('div', { class: 'pill-row' },
-          h('span', { class: 'pill static' }, 'Tu código: ', h('strong', {}, tree.code)),
-        ),
       ),
     );
     return;

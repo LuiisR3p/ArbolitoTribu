@@ -4,11 +4,11 @@ Página para la **Tribu Sin Guía**: cada persona crea su arbolito, comparte el 
 
 ## Cómo funciona
 
-- **Crear arbolito**: nombre + PIN de 4 números. Recibe un enlace (`/a/CODIGO`) y un código.
+- **Crear arbolito**: nombre + PIN de 4 números. Los nombres son únicos (sin importar mayúsculas ni tildes). Recibe un enlace (`/a/CODIGO`).
 - **Dejar nota**: cualquiera con el enlace escribe su nombre, la nota (máx. 600 letras) y elige un adorno.
 - **Abrir notas**: solo el dueño (con su PIN) y solo desde el 25 de diciembre. Cada nota se abre como una postal.
 - **Ocultar nota**: el dueño puede ocultar una nota que no le guste.
-- **Otro celular**: botón "¿Ya tienes un arbolito?" → código + PIN. 5 intentos fallidos bloquean 15 minutos.
+- **Otro celular**: botón "¿Ya tienes un arbolito?" → nombre + PIN (o solo el PIN desde el enlace del arbolito). 5 intentos fallidos bloquean 15 minutos.
 
 ## Tecnología
 

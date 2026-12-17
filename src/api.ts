@@ -27,7 +27,7 @@ export interface TreeInfo {
 }
 export type LoginResult =
   | { ok: true; code: string; name: string; token: string }
-  | { ok: false; error: 'arbol_no_existe' | 'bloqueado' | 'pin_incorrecto'; remaining?: number; locked_until?: string };
+  | { ok: false; error: 'arbol_no_existe' | 'nombre_no_existe' | 'bloqueado' | 'pin_incorrecto'; remaining?: number; locked_until?: string };
 export type NotesResult = { locked: true; unlock_at: string } | { locked: false; notes: Note[] };
 
 export interface Api {
@@ -35,6 +35,7 @@ export interface Api {
   getTree(code: string): Promise<TreeInfo | null>;
   addNote(code: string, author: string, message: string, ornament: OrnamentType): Promise<NoteStub>;
   ownerLogin(code: string, pin: string): Promise<LoginResult>;
+  loginByName(name: string, pin: string): Promise<LoginResult>;
   isOwner(code: string, token: string): Promise<boolean>;
   getNotes(code: string, token: string): Promise<NotesResult>;
   hideNote(code: string, token: string, noteId: string): Promise<boolean>;
@@ -42,6 +43,7 @@ export interface Api {
 
 const ERRORS: Record<string, string> = {
   nombre_invalido: 'Escribe un nombre (máximo 40 letras).',
+  nombre_ocupado: 'Ya existe un arbolito con ese nombre. Agrega tu apellido o tu apodo.',
   pin_invalido: 'El PIN debe tener 4 números.',
   arbol_no_existe: 'No encontramos ese arbolito. Revisa el código.',
   autor_invalido: 'Escribe tu nombre (máximo 40 letras).',
@@ -70,6 +72,7 @@ function supabaseApi(): Api {
     addNote: (code, author, message, ornament) =>
       rpc('arbolito_add_note', { p_code: code, p_author: author, p_message: message, p_ornament: ornament }),
     ownerLogin: (code, pin) => rpc('arbolito_owner_login', { p_code: code, p_pin: pin }),
+    loginByName: (name, pin) => rpc('arbolito_login_by_name', { p_name: name, p_pin: pin }),
     isOwner: (code, token) => rpc('arbolito_is_owner', { p_code: code, p_token: token }),
     getNotes: (code, token) => rpc('arbolito_get_notes', { p_code: code, p_token: token }),
     hideNote: (code, token, noteId) => rpc('arbolito_hide_note', { p_code: code, p_token: token, p_note_id: noteId }),
@@ -83,12 +86,14 @@ function mockApi(unlocked: boolean): Api {
   const save = (db: Record<string, MockTree>) => localStorage.setItem('mock:db', JSON.stringify(db));
   const unlockAt = unlocked ? new Date(Date.now() - 60_000).toISOString() : UNLOCK_AT_FALLBACK;
   const wait = () => new Promise((r) => setTimeout(r, 250));
+  const key = (n: string) => n.trim().replace(/\s+/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const rnd = (n: number) => Array.from({ length: n }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
   return {
     async createTree(name, pin) {
       await wait();
       if (!/^\d{4}$/.test(pin)) throw friendly('pin_invalido');
       const db = load();
+      if (Object.values(db).some((t) => key(t.name) === key(name))) throw friendly('nombre_ocupado');
       const code = rnd(6);
       const token = rnd(24);
       db[code] = { code, name: name.trim(), pin, tokens: [token], notes: [] };
@@ -127,6 +132,11 @@ function mockApi(unlocked: boolean): Api {
       t.tokens.push(token);
       save(db);
       return { ok: true, code: t.code, name: t.name, token };
+    },
+    async loginByName(name, pin) {
+      const t = Object.values(load()).find((x) => key(x.name) === key(name));
+      if (!t) return { ok: false, error: 'nombre_no_existe' };
+      return this.ownerLogin(t.code, pin);
     },
     async isOwner(code, token) {
       return !!load()[code.toUpperCase()]?.tokens.includes(token);

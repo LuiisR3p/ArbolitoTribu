@@ -822,3 +822,10 @@ body {
     animation-duration: 0.01ms !important;
   }
 }
+
+.keycard small strong {
+  font-family: var(--sans);
+  font-size: inherit;
+  letter-spacing: 0;
+  color: var(--green);
+}
