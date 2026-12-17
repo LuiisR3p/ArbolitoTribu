@@ -1,0 +1,22 @@
+{
+  "name": "arbolito-tribu",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/work-sans": "^5.3.1",
+    "@fontsource/zilla-slab": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
