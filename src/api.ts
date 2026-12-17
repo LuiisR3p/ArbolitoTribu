@@ -25,6 +25,11 @@ export interface TreeInfo {
   server_now: string;
   notes: NoteStub[];
 }
+export interface TreeListItem {
+  code: string;
+  name: string;
+  notes: number;
+}
 export type LoginResult =
   | { ok: true; code: string; name: string; token: string }
   | { ok: false; error: 'arbol_no_existe' | 'nombre_no_existe' | 'bloqueado' | 'pin_incorrecto'; remaining?: number; locked_until?: string };
@@ -33,6 +38,7 @@ export type NotesResult = { locked: true; unlock_at: string } | { locked: false;
 export interface Api {
   createTree(name: string, pin: string): Promise<{ code: string; name: string; token: string }>;
   getTree(code: string): Promise<TreeInfo | null>;
+  listTrees(): Promise<TreeListItem[]>;
   addNote(code: string, author: string, message: string, ornament: OrnamentType): Promise<NoteStub>;
   ownerLogin(code: string, pin: string): Promise<LoginResult>;
   loginByName(name: string, pin: string): Promise<LoginResult>;
@@ -69,6 +75,7 @@ function supabaseApi(): Api {
   return {
     createTree: (name, pin) => rpc('arbolito_create_tree', { p_name: name, p_pin: pin }),
     getTree: (code) => rpc('arbolito_get_tree', { p_code: code }),
+    listTrees: () => rpc('arbolito_list_trees', {}),
     addNote: (code, author, message, ornament) =>
       rpc('arbolito_add_note', { p_code: code, p_author: author, p_message: message, p_ornament: ornament }),
     ownerLogin: (code, pin) => rpc('arbolito_owner_login', { p_code: code, p_pin: pin }),
@@ -111,6 +118,12 @@ function mockApi(unlocked: boolean): Api {
         server_now: new Date().toISOString(),
         notes: t.notes.filter((n) => !n.hidden).map(({ id, ornament, slot }) => ({ id, ornament, slot })),
       };
+    },
+    async listTrees() {
+      await wait();
+      return Object.values(load())
+        .map((t) => ({ code: t.code, name: t.name, notes: t.notes.filter((n) => !n.hidden).length }))
+        .sort((a, b) => key(a.name).localeCompare(key(b.name)));
     },
     async addNote(code, author, message, ornament) {
       await wait();

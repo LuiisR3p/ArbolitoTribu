@@ -5,6 +5,7 @@ Página para la **Tribu Sin Guía**: cada persona crea su arbolito, comparte el 
 ## Cómo funciona
 
 - **Crear arbolito**: nombre + PIN de 4 números. Los nombres son únicos (sin importar mayúsculas ni tildes). Recibe un enlace (`/a/CODIGO`).
+- **Directorio de la tribu**: "Ver los arbolitos de la tribu" lista a todos los que ya crearon su arbolito (con buscador) y marca a quién ya le escribiste.
 - **Dejar nota**: cualquiera con el enlace escribe su nombre, la nota (máx. 600 letras) y elige un adorno.
 - **Abrir notas**: solo el dueño (con su PIN) y solo desde el 25 de diciembre. Cada nota se abre como una postal.
 - **Ocultar nota**: el dueño puede ocultar una nota que no le guste.

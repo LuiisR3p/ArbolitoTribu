@@ -5,7 +5,7 @@ import '@fontsource/work-sans/500.css';
 import '@fontsource/work-sans/600.css';
 import './style.css';
 
-import { api, ApiError, UNLOCK_AT_FALLBACK, type Note, type NoteStub, type TreeInfo } from './api';
+import { api, ApiError, UNLOCK_AT_FALLBACK, type Note, type NoteStub, type TreeInfo, type TreeListItem } from './api';
 import { ORNAMENTS, renderOrnamentIcons, type OrnamentType } from './scene/ornaments';
 import type { World } from './scene/world';
 import { storage } from './storage';
@@ -74,6 +74,7 @@ function homePage() {
   stopCountdown = cd.stop;
 
   const owned = Object.entries(storage.owned());
+  const tribeButton = h('button', { class: 'btn secondary', onClick: () => void tribeModal() }, '🌲 Ver los arbolitos de la tribu');
   ui.replaceChildren(
     h(
       'section',
@@ -88,17 +89,108 @@ function homePage() {
         ? h('p', { class: 'cd-caption' }, '¡Ya es 25! Las notas están abiertas 🎉')
         : h('div', { class: 'cd-wrap' }, h('p', { class: 'cd-caption' }, 'Las notas se abren en'), cd.el),
       h('button', { class: 'btn primary', onClick: createTreeModal }, 'Crear mi arbolito'),
-      ...owned.map(([code, t]) =>
-        h('button', { class: 'pill', onClick: () => navigate(`/a/${code}`) }, '🌲 Ir a mi arbolito ', h('strong', {}, t.name)),
-      ),
+      tribeButton,
       h(
-        'button',
-        { class: 'pill', onClick: () => enterModal() },
-        '🔑 ¿Ya tienes un arbolito? ',
-        h('strong', {}, 'Entra con tu PIN'),
+        'div',
+        { class: 'pill-row' },
+        ...owned.map(([code, t]) =>
+          h('button', { class: 'pill', onClick: () => navigate(`/a/${code}`) }, '🏡 Ir a mi arbolito ', h('strong', {}, t.name)),
+        ),
+        owned.length
+          ? null
+          : h('button', { class: 'pill', onClick: () => enterModal() }, '🔑 ¿Ya tienes un arbolito? ', h('strong', {}, 'Entra con tu PIN')),
       ),
     ),
   );
+  api
+    .listTrees()
+    .then((trees) => {
+      if (trees.length) tribeButton.textContent = `🌲 Ver los arbolitos de la tribu (${trees.length})`;
+    })
+    .catch(() => {});
+}
+
+function tribePill(label = '🌲 La tribu') {
+  return h('button', { class: 'pill', onClick: () => void tribeModal() }, label);
+}
+
+// ---------- Tribe directory ----------
+
+const normalize = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+const AVATAR_COLORS = ['#a14e1a', '#1f4a3a', '#b07d1f', '#5b7b4a', '#7a3b2e', '#2f5d6b'];
+function avatar(name: string) {
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const el = h('span', { class: 'avatar' }, initials || '🌲');
+  el.style.background = AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  return el;
+}
+
+async function tribeModal() {
+  const list = h('ul', { class: 'tribe-list' }, h('li', { class: 'muted empty' }, 'Buscando a la tribu…'));
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Buscar por nombre…', 'aria-label': 'Buscar por nombre' });
+  const subtitle = h('p', { class: 'muted' }, 'Toca a alguien para ir a su arbolito y dejarle una nota.');
+  modal(h('div', { class: 'form' }, h('h2', {}, 'Arbolitos de la tribu 🌲'), subtitle, search, list), { className: 'modal-tribe' });
+
+  let trees: TreeListItem[] = [];
+  try {
+    trees = await api.listTrees();
+  } catch (err) {
+    list.replaceChildren(h('li', { class: 'muted empty' }, err instanceof Error ? err.message : 'No se pudo cargar la lista.'));
+    return;
+  }
+  const owned = storage.owned();
+  const wrote = new Set(storage.wroteTo());
+  const others = trees.filter((t) => !owned[t.code]);
+  const pending = others.filter((t) => !wrote.has(t.code)).length;
+  subtitle.textContent =
+    trees.length === 0
+      ? 'Todavía nadie ha creado su arbolito. ¡Sé el primero!'
+      : `${trees.length} ${trees.length === 1 ? 'arbolito' : 'arbolitos'} en la tribu` +
+        (wrote.size && others.length ? ` · te faltan ${pending} por escribir` : '. Toca a alguien para dejarle una nota.');
+
+  const render = () => {
+    const q = normalize(search.value);
+    const items = trees.filter((t) => normalize(t.name).includes(q));
+    if (!items.length) {
+      list.replaceChildren(h('li', { class: 'muted empty' }, trees.length ? 'No hay nadie con ese nombre 🤔' : '🌱'));
+      return;
+    }
+    list.replaceChildren(
+      ...items.map((t) =>
+        h(
+          'li',
+          {},
+          h(
+            'button',
+            { class: 'tribe-item', type: 'button', onClick: () => navigate(`/a/${t.code}`) },
+            avatar(t.name),
+            h(
+              'span',
+              { class: 'tribe-text' },
+              h('span', { class: 'tribe-name' }, t.name, owned[t.code] ? h('small', {}, ' · tú') : null),
+              h('span', { class: 'tribe-meta' }, `${t.notes} ${t.notes === 1 ? 'nota' : 'notas'}`),
+            ),
+            wrote.has(t.code)
+              ? h('span', { class: 'badge done' }, '✓ Ya le escribiste')
+              : owned[t.code]
+                ? h('span', { class: 'badge' }, 'Tu arbolito')
+                : h('span', { class: 'badge go' }, 'Dejar nota ›'),
+          ),
+        ),
+      ),
+    );
+  };
+  search.addEventListener('input', render);
+  render();
 }
 
 // ---------- Create / enter / share ----------
@@ -267,7 +359,7 @@ function helpModal() {
         { class: 'steps' },
         h('li', {}, h('strong', {}, 'Crea tu arbolito'), ' con tu nombre y un PIN de 4 números.'),
         h('li', {}, h('strong', {}, 'Comparte tu enlace'), ' en el grupo de la tribu.'),
-        h('li', {}, 'Tus compañeros de sendero ', h('strong', {}, 'cuelgan notas'), ' en adornos: mochilas, botas, brújulas…'),
+        h('li', {}, 'En ', h('strong', {}, '“Ver los arbolitos de la tribu”'), ' encuentras a todos: entra al de cada uno y cuélgale una nota en un adorno de sendero.'),
         h('li', {}, 'El ', h('strong', {}, '25 de diciembre a las 00:00'), ' (hora de Colombia) abres tus notas.'),
       ),
       h('p', { class: 'muted' }, '¿Cambiaste de celular? Entra con tu nombre y tu PIN.'),
@@ -343,7 +435,10 @@ function visitorView(tree: TreeInfo, unlockAt: Date, offset: number, unlocked: b
         countText.textContent = `${n} ${n === 1 ? 'nota colgada' : 'notas colgadas'} esperando el 25.`;
       }) }, 'Dejar una nota'),
       h('div', { class: 'pill-row' },
-        h('button', { class: 'pill', onClick: () => navigate('/') }, '🌲 Crear el mío'),
+        tribePill(),
+        Object.keys(storage.owned()).length === 0
+          ? h('button', { class: 'pill', onClick: () => navigate('/') }, '➕ Crear el mío')
+          : null,
         h('button', { class: 'pill', onClick: () => enterModal(tree) }, '🔑 ¿Es tu arbolito?'),
       ),
     ),
@@ -368,6 +463,7 @@ async function ownerView(tree: TreeInfo, token: string, unlockAt: Date, offset: 
         { class: 'dock' },
         h('div', { class: 'cd-wrap' }, h('p', { class: 'cd-caption' }, 'Tus notas se abren en'), cd.el),
         h('button', { class: 'btn primary', onClick: () => shareModal(tree.code, tree.name) }, 'Compartir mi arbolito'),
+        h('div', { class: 'pill-row' }, tribePill('🌲 Escríbele a la tribu')),
       ),
     );
     return;
@@ -430,7 +526,10 @@ async function ownerView(tree: TreeInfo, token: string, unlockAt: Date, offset: 
             },
           }, 'Abrir una nota')
         : null,
-      h('button', { class: 'pill', onClick: () => shareModal(tree.code, tree.name) }, '🔗 Compartir mi arbolito'),
+      h('div', { class: 'pill-row' },
+        h('button', { class: 'pill', onClick: () => shareModal(tree.code, tree.name) }, '🔗 Compartir'),
+        tribePill(),
+      ),
     ),
   );
 }
@@ -482,10 +581,11 @@ function noteModal(tree: TreeInfo, onAdded: (stub: NoteStub) => void) {
     try {
       const stub = await api.addNote(tree.code, author, message, ornament);
       storage.saveAuthor(author);
+      storage.markWrote(tree.code);
       closeModal();
       world?.addOrnament(stub, true);
       onAdded(stub);
-      toast(`¡Tu nota quedó colgada! ${tree.name} la abrirá el 25 🎁`);
+      toast(`¡Tu nota quedó colgada! ${tree.name} la abrirá el 25 🎁 ¿Le escribes a alguien más? Toca "La tribu" 🌲`, 5000);
     } catch (err) {
       formError(form, err instanceof ApiError ? err.message : 'No se pudo colgar la nota. Intenta otra vez.');
       setBusy(form, false, 'Colgar mi nota');

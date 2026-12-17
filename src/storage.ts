@@ -47,6 +47,14 @@ export const storage = {
   saveAuthor(name: string) {
     write(AUTHOR, name);
   },
+  wroteTo(): string[] {
+    return read('arbolito:wrote', []);
+  },
+  markWrote(code: string) {
+    const list = this.wroteTo();
+    if (!list.includes(code.toUpperCase())) list.push(code.toUpperCase());
+    write('arbolito:wrote', list);
+  },
   opened(code: string): string[] {
     return read(`arbolito:opened:${code.toUpperCase()}`, []);
   },
